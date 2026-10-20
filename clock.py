@@ -103,6 +103,8 @@ def set_date(phone, target=None):
 
 def restore(phone):
     state = read_state() if STATE.exists() else {"dirty": True}
+    state["dirty"] = True
+    write_state(state)
     offline(phone)
     phone.request("POST", "/wda/apps/terminate", {"bundleId": GAME})
     date_page(phone)

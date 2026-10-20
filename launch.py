@@ -1,6 +1,7 @@
 """Own the controller lock and USB transport for the full run."""
 
 import argparse
+import errno
 import fcntl
 import json
 import os
@@ -8,7 +9,9 @@ from pathlib import Path
 import signal
 import socket
 import subprocess
+import sys
 import time
+import traceback
 from urllib.request import urlopen
 
 import clock
@@ -16,6 +19,17 @@ from phone import Phone
 from runner import run
 
 ROOT = Path(__file__).parent
+
+
+def check_port(port=8100):
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+            raise RuntimeError(f"Port {port} is already in use by another running process") from None
 
 
 def main():
@@ -48,17 +62,15 @@ def main():
             print("Stopped; phone date is restored")
             return
         if args.mode == "stop":
+            if clock.STATE.exists() and clock.read_state().get("dirty"):
+                raise RuntimeError("No helper is running, but the phone clock still needs recovery; keep it offline and run ./run.sh restore")
             print("No helper is running")
             return
         lock.seek(0)
         lock.truncate()
         lock.write(str(os.getpid()))
         lock.flush()
-        with socket.socket() as probe:
-            try:
-                probe.bind(("127.0.0.1", 8100))
-            except OSError:
-                raise RuntimeError("Port 8100 is already in use; stop the existing USB bridge first")
+        check_port()
         node = Path("/opt/homebrew/opt/node@22/bin")
         if node.exists():
             os.environ["PATH"] = str(node) + os.pathsep + os.environ["PATH"]
@@ -89,6 +101,9 @@ def main():
             deadline = time.monotonic() + 60
             while True:
                 if any(p.poll() is not None for p in children[transport_start:]):
+                    log = (ROOT / ".usb" / "runner.log").read_text(errors="replace")
+                    if "Developer App Certificate is not trusted" in log:
+                        raise RuntimeError("iOS rejected the runner certificate. Verify the phone has the real date before reconnecting Wi-Fi, then unlock it and retry ./run.sh online for certificate validation")
                     raise RuntimeError("USB transport exited; inspect .usb/runner.log and .usb/bridge.log")
                 try:
                     with urlopen("http://127.0.0.1:8100/status", timeout=2) as response:
@@ -118,7 +133,10 @@ def main():
             signal.signal(signal.SIGINT, signal.SIG_IGN)
             try:
                 if phone is not None and args.mode != "inspect":
-                    clock.restore(phone)
+                    try:
+                        clock.restore(phone)
+                    except Exception as error:
+                        raise RuntimeError("Phone clock restoration failed. Keep the phone offline, reconnect USB, and run ./run.sh restore before reconnecting multiplayer") from error
                     print("Phone date restored; Airplane Mode off", flush=True)
             finally:
                 for process in reversed(children):
@@ -128,7 +146,14 @@ def main():
                             process.wait(timeout=5)
                         except subprocess.TimeoutExpired:
                             os.killpg(process.pid, signal.SIGKILL)
+                            process.wait()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (RuntimeError, OSError) as error:
+        with (ROOT / ".usb" / "error.log").open("w") as log:
+            traceback.print_exc(file=log)
+        print(f"Error: {error}\nDetails: {ROOT / '.usb/error.log'}", file=sys.stderr)
+        sys.exit(1)

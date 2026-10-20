@@ -1,24 +1,32 @@
 const net = require('node:net');
-const {utilities} = require('./.usb/node_modules/appium-ios-device');
+const {Usbmux} = require('./.usb/node_modules/appium-ios-device');
 
 async function main() {
-  const devices = await utilities.getConnectedDevices();
-  const udid = process.argv[2] || (devices.length === 1 ? devices[0] : null);
-  if (!udid || !devices.includes(udid)) {
-    throw new Error('Connect one iPhone over USB or pass its device identifier');
+  const udid = process.argv[2];
+  if (!udid) {
+    throw new Error('Pass the paired iPhone device identifier');
   }
   const server = net.createServer(async (client) => {
     client.pause();
     client.on('error', () => client.destroy());
+    const upstream = net.createConnection('/var/run/usbmuxd');
+    client.on('close', () => upstream.destroy());
+    upstream.on('error', () => client.destroy());
     try {
-      const phone = await utilities.connectPort(udid, 8100);
+      const mux = new Usbmux(upstream);
+      const devices = await mux.listDevices();
+      if (client.destroyed) return;
+      const device = devices.find(d => d.Properties.SerialNumber === udid && d.Properties.ConnectionType === 'USB');
+      if (!device) throw new Error('iPhone is not connected over USB; reconnect the cable and unlock it');
+      const phone = await mux.connect(device.Properties.DeviceID, 8100);
+      if (client.destroyed) { phone.destroy(); return; }
       phone.on('error', () => client.destroy());
-      client.on('close', () => phone.destroy());
       phone.on('close', () => client.destroy());
       client.pipe(phone).pipe(client);
       client.resume();
     } catch (error) {
-      console.error(error.message);
+      if (!client.destroyed) console.error(error.message);
+      upstream.destroy();
       client.destroy();
     }
   });

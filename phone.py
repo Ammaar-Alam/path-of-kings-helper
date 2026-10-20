@@ -24,18 +24,23 @@ class Phone:
         request = Request("http://127.0.0.1:8100" + prefix + path,
                           data=json.dumps(data).encode() if data is not None else None,
                           headers={"Content-Type": "application/json"}, method=method)
-        deadline = time.monotonic() + 8
+        retryable = method == "GET" or path in ("/element", "/wda/apps/activate", "/wda/apps/launch", "/wda/apps/terminate", "/appium/settings")
+        deadline = time.monotonic() + 60
+        waiting = False
         while True:
             try:
-                with urlopen(request, timeout=30) as response:
+                with urlopen(request, timeout=5 if retryable else 30) as response:
                     result = json.load(response)
                 break
             except HTTPError:
                 raise
             except OSError:
-                if (method != "GET" and path != "/element") or time.monotonic() >= deadline:
+                if not retryable or time.monotonic() >= deadline:
                     raise
-                time.sleep(.25)
+                if not waiting:
+                    print("USB connection interrupted; waiting up to 60 seconds for reconnection", flush=True)
+                    waiting = True
+                time.sleep(.5)
         value = result.get("value")
         if isinstance(value, dict) and value.get("error"):
             raise RuntimeError(value.get("message", value["error"]))
@@ -94,9 +99,17 @@ class Phone:
             raise ValueError("Touch coordinates must be on the phone screen")
         size = self.request("GET", "/window/size")["value"]
         x, y = start[0] * size["width"], start[1] * size["height"]
-        if end is None:
-            self.request("POST", "/wda/tap", {"x": x, "y": y})
-        else:
-            self.request("POST", "/wda/dragfromtoforduration", {
-                "fromX": x, "fromY": y, "toX": end[0] * size["width"], "toY": end[1] * size["height"], "duration": .2,
-            })
+        try:
+            if end is None:
+                self.request("POST", "/wda/tap", {"x": x, "y": y})
+            else:
+                self.request("POST", "/wda/dragfromtoforduration", {
+                    "fromX": x, "fromY": y, "toX": end[0] * size["width"], "toY": end[1] * size["height"], "duration": .2,
+                })
+        except HTTPError:
+            raise
+        except OSError:
+            print("Touch response lost; reconnecting and reading the screen before another input", flush=True)
+            self.request("GET", "/status")
+            return False
+        return True

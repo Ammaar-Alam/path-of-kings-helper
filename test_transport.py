@@ -1,0 +1,92 @@
+import io
+import json
+import socket
+import tempfile
+import unittest
+from http.client import RemoteDisconnected
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import clock
+import launch
+from phone import Phone
+from helper import Frame, Text
+from runner import run
+
+
+class TransportTest(unittest.TestCase):
+    def test_recently_closed_port_is_not_a_running_bridge(self):
+        with socket.socket() as server:
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            server.bind(('127.0.0.1', 0))
+            port = server.getsockname()[1]
+            server.listen()
+            with socket.create_connection(('127.0.0.1', port)) as client:
+                peer, _ = server.accept()
+                peer.close()
+                self.assertEqual(client.recv(1), b'')
+        launch.check_port(port)
+
+    def test_real_listener_is_still_rejected(self):
+        with socket.socket() as server:
+            server.bind(('127.0.0.1', 0))
+            server.listen()
+            with self.assertRaisesRegex(RuntimeError, 'already in use'):
+                launch.check_port(server.getsockname()[1])
+
+    def test_lost_tap_response_waits_without_replaying_input(self):
+        phone = Phone.__new__(Phone)
+        phone.session = 'test-session'
+        responses = [io.BytesIO(json.dumps({'value': {'width': 430, 'height': 932}}).encode()),
+                     RemoteDisconnected('USB response lost'), io.BytesIO(b'{"value":{"ready":true}}')]
+        with patch('phone.urlopen', side_effect=responses) as request, patch('builtins.print'):
+            self.assertFalse(phone.touch((.5, .7)))
+        self.assertEqual([call.args[0].method for call in request.call_args_list], ['GET', 'POST', 'GET'])
+        self.assertTrue(request.call_args_list[-1].args[0].full_url.endswith('/status'))
+
+    def test_failed_restore_is_marked_as_needing_recovery(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(clock, 'STATE', Path(folder) / 'clock.json'):
+            clock.write_state({'dirty': False})
+            with patch('clock.offline', side_effect=RemoteDisconnected('USB unavailable')):
+                with self.assertRaises(RemoteDisconnected):
+                    clock.restore(None)
+            self.assertTrue(clock.read_state()['dirty'])
+
+    def test_lost_discard_response_skips_followup_touch(self):
+        def frame(*labels):
+            return Frame(None, [Text(*label) for label in labels])
+        gear = frame(('NEW GEAR FOUND!', .5, .1), ('Discard', .2, .65))
+        before = frame(('CURRENT', .3, .4), ('MAP 5', .6, .4), ('Map Loot', .4, .5), ('10/40', .5, .6), ('PUP RAID', .5, .94))
+        after = frame(('CURRENT', .3, .4), ('MAP 5', .6, .4), ('Map Loot', .4, .5), ('15/40', .5, .6), ('PUP RAID', .5, .94))
+        phone = Mock()
+        phone.frame.side_effect = [gear, before, frame(('CONTINUE', .25, .9)), after]
+        phone.touch.side_effect = [False, True, True]
+        with patch('runner.clock.offline'), patch('runner.time.sleep'), patch.object(Frame, 'save'), patch('builtins.print'):
+            run(phone, 1)
+        self.assertEqual(phone.touch.call_count, 3)
+        self.assertNotIn(((.5, .975),), [call.args for call in phone.touch.call_args_list])
+
+    def test_safe_requests_reconnect_but_input_requests_do_not_replay(self):
+        for method, path in [('GET', '/screenshot'), ('POST', '/wda/apps/activate')]:
+            phone = Phone.__new__(Phone)
+            phone.session = 'test-session'
+            with patch('phone.urlopen', side_effect=[RemoteDisconnected(), io.BytesIO(b'{"value":"reconnected"}')]) as request, patch('phone.time.sleep'), patch('builtins.print'):
+                self.assertEqual(phone.request(method, path)['value'], 'reconnected')
+                self.assertEqual(request.call_count, 2)
+        with patch('phone.urlopen', side_effect=RemoteDisconnected()) as request:
+            with self.assertRaises(RemoteDisconnected):
+                phone.request('POST', '/wda/tap', {'x': 100, 'y': 100})
+            self.assertEqual(request.call_count, 1)
+
+    def test_stop_reports_unfinished_clock_recovery(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / '.usb').mkdir()
+            with patch.object(launch, 'ROOT', root), patch.object(clock, 'STATE', root / '.usb/clock.json'), patch('launch.os.chdir'), patch('sys.argv', ['kings-helper', 'stop']):
+                clock.write_state({'dirty': True})
+                with self.assertRaisesRegex(RuntimeError, 'clock still needs recovery'):
+                    launch.main()
+
+
+if __name__ == '__main__':
+    unittest.main()

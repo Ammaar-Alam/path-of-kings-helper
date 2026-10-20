@@ -154,17 +154,19 @@ def run(phone: Phone, limit: int | None) -> None:
                 baseline = position
             elif action.kind in ("left", "spare", "discard", "invite"):
                 enter_invite = action.kind == "invite" and baseline is not None
-                phone.touch((.5, .65), (.82 if enter_invite else .14, .65))
-                if action.kind == "discard":
-                    phone.touch((.5, .975))
                 if action.kind == "invite":
                     raiding = enter_invite
+                if phone.touch((.5, .65), (.82 if enter_invite else .14, .65)) is False:
+                    continue
+                if action.kind == "discard":
+                    phone.touch((.5, .975))
             else:
-                phone.touch(action.point)
                 if action.kind == "raid":
                     raiding = True
                     baseline = position
                 if action.kind == "continue" and raiding:
                     pending = True
                     raiding = False
+                if phone.touch(action.point) is False:
+                    continue
         time.sleep(max(0, .35 - (time.monotonic() - started)))
