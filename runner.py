@@ -48,6 +48,12 @@ def decide(frame: Frame) -> Action:
         return Action("discard")
     if re.search(price, text, re.I):
         return Action("stop")
+    if frame.find("Tap to select", top=.85):
+        options = sorted((w for w in frame.words if .6 < w.y < .8 and .12 < w.x < .88), key=lambda w: w.x)
+        if (len(options) == 3 and options[0].x < .35 and .4 < options[1].x < .6
+                and options[2].x > .65 and max(w.y for w in options) - min(w.y for w in options) < .04):
+            return Action("tap", (options[0].x, options[0].y))
+        return Action("wait")
     if frame.find("PICK YOUR TEAM POWERUP"):
         if frame.find("SWIPE to decide", top=.85):
             return Action("left")

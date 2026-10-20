@@ -35,6 +35,15 @@ class HelperTest(unittest.TestCase):
         ready.words.append(Text('$2.99', .75, .8))
         self.assertEqual(decide(ready).kind, 'stop')
 
+    def test_three_option_events_use_layout_instead_of_wording(self):
+        for labels in [('Steal', 'Smack', 'Scare'), ('Talk', 'Pay', 'Run')]:
+            event = frame(('Tap to select', .5, .94), *[(label, x, .707) for label, x in zip(labels, (.24, .5, .76))])
+            self.assertEqual(decide(event).point, (.24, .707))
+            event.words.append(Text('$1.99', .24, .76))
+            self.assertEqual(decide(event).kind, 'stop')
+        self.assertEqual(decide(frame(('Tap to select', .5, .94), ('Steal', .24, .707))).kind, 'wait')
+        self.assertEqual(decide(frame(('Steal', .24, .707), ('Smack', .5, .707), ('Scare', .76, .707))).kind, 'wait')
+
     def test_paid_choice_never_becomes_a_right_swipe(self):
         paid = [('NEW GEAR FOUND!', .5, .1), ('Discard', .2, .65), ('Equip', .8, .65), ('$1.99', .8, .7)]
         self.assertEqual(decide(frame(*paid)).kind, 'discard')
