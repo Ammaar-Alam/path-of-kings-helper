@@ -44,6 +44,14 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(decide(frame(('Tap to select', .5, .94), ('Steal', .24, .707))).kind, 'wait')
         self.assertEqual(decide(frame(('Steal', .24, .707), ('Smack', .5, .707), ('Scare', .76, .707))).kind, 'wait')
 
+    def test_event_reward_collect_skips_take_all_ad(self):
+        for reward in [[('YOUR', .24, .74), ('REWARD', .24, .76)], [('YOUR REWARD', .24, .75)]]:
+            event = frame(('LOST EXPLORER', .5, .12), *reward, ('TAKE ALL', .34, .842), ('COLLECT', .728, .842))
+            self.assertEqual(decide(event).point, (.728, .842))
+            event.words.append(Text('$1.99', .728, .87))
+            self.assertEqual(decide(event).kind, 'stop')
+        self.assertEqual(decide(frame(('COLLECT', .728, .842))).kind, 'wait')
+
     def test_paid_choice_never_becomes_a_right_swipe(self):
         paid = [('NEW GEAR FOUND!', .5, .1), ('Discard', .2, .65), ('Equip', .8, .65), ('$1.99', .8, .7)]
         self.assertEqual(decide(frame(*paid)).kind, 'discard')
