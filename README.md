@@ -9,12 +9,12 @@ The paired device, signing team, dependencies, and signed runner are configured 
 Connect the paired iPhone by USB, unlock it, and keep the Mac awake. iPhone Mirroring can stay closed. From this directory, run:
 
 ```bash
-caffeinate -i ./run.sh
+./run.sh
 ```
 
 Keep the iPhone connected with a data cable. The helper turns Airplane Mode on, verifies Wi-Fi is disconnected, selects free team powerups, chooses Spare for coins, collects rewards, and waits through the league animation before starting another raid. Three-card events with a Tap to select prompt use the leftmost option, regardless of its wording.
 
-Leave that Terminal window open; it can be minimized while the Mac is used for other work. `caffeinate` prevents idle sleep until the helper exits. The phone is occupied by the game during the run.
+Leave that Terminal window open; it can be minimized while the Mac is used for other work. The phone is occupied by the game during the run.
 
 It reads the chest cooldown screen instead of assuming a fixed number of raids. Once the available chests are exhausted, it force-closes the game, advances the phone date by one day, and relaunches the game offline. Map progress is checked after each reward.
 
