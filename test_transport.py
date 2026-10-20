@@ -15,6 +15,23 @@ from runner import run
 
 
 class TransportTest(unittest.TestCase):
+    def test_settings_home_scrolls_back_to_airplane_mode(self):
+        phone = Mock()
+        phone.nodes.side_effect = [
+            [{'type': 'XCUIElementTypeNavigationBar', 'name': 'Settings'}, {'name': 'General'}],
+            [{'name': 'com.apple.settings.airplaneMode'}],
+        ]
+        clock.root(phone)
+        phone.touch.assert_called_once_with((.5, .3), (.5, .8))
+        phone.click.assert_not_called()
+
+    def test_settings_home_at_top_does_not_scroll_or_toggle(self):
+        phone = Mock()
+        phone.nodes.return_value = [{'name': 'com.apple.settings.airplaneMode'}]
+        clock.root(phone)
+        phone.touch.assert_not_called()
+        phone.switch.assert_not_called()
+
     def test_recently_closed_port_is_not_a_running_bridge(self):
         with socket.socket() as server:
             server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

@@ -30,7 +30,8 @@ def read_state():
 def root(phone):
     phone.activate("com.apple.Preferences")
     for _ in range(8):
-        names = {n.get("name") for n in phone.nodes()}
+        nodes = phone.nodes()
+        names = {n.get("name") for n in nodes}
         if "com.apple.settings.airplaneMode" in names:
             return
         for name in ("PopoverDismissRegion", "close", "BackButton"):
@@ -38,7 +39,10 @@ def root(phone):
                 phone.click(name)
                 break
         else:
-            raise RuntimeError("Cannot navigate to the Settings root")
+            if any(n.get("type") == "XCUIElementTypeNavigationBar" and n.get("name") == "Settings" for n in nodes):
+                phone.touch((.5, .3), (.5, .8))
+            else:
+                raise RuntimeError("Cannot navigate to the Settings root")
     raise RuntimeError("Settings navigation did not reach the root")
 
 
