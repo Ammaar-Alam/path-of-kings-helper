@@ -83,10 +83,28 @@ class HelperTest(unittest.TestCase):
         phone = Mock()
         views = iter([before, reward, frame(('Fire League', .5, .1)), after])
         phone.frame.side_effect = lambda: next(views, after)
-        with patch('runner.clock.offline'), patch('runner.time.sleep'), patch.object(Frame, 'save') as save, patch('builtins.print'):
+        with patch('runner.clock.offline') as offline, patch('runner.time.sleep'), patch.object(Frame, 'save') as save, patch('builtins.print'):
             run(phone, 1)
+        offline.assert_not_called()
         self.assertEqual(phone.touch.call_count, 2)
         save.assert_any_call('verified-progress')
+
+    def test_reset_waits_for_reward_animation_and_preserves_progress(self):
+        def map_frame(points, cooldown=False):
+            labels = [('CURRENT', .316, .428), ('MAP 7', .582, .419), ('Map Loot', .458, .501), (f'{points}/50', .582, .601), ('PUP RAID', .5, .93)]
+            if cooldown:
+                labels.append(('Refresh in 04h 59m', .38, .789))
+            return frame(*labels)
+        obscured = frame(('MAP 8', .582, .076), ('DAP 1', .577, .416), ('CURRENT', .316, .428), ('Map Loot', .458, .158), ('-/50', .583, .601), ('Refresh in 04h 59m', .38, .789), ('PUP RAID', .5, .93))
+        self.assertEqual(decide(obscured).kind, 'wait')
+        reward = frame(('CONTINUE', .27, .868))
+        phone = Mock()
+        views = iter([map_frame(0), reward, obscured, map_frame(5, True), map_frame(5), reward, map_frame(10)])
+        phone.frame.side_effect = lambda: next(views, map_frame(10))
+        with patch('runner.clock.set_date') as reset, patch('runner.time.sleep'), patch('runner.time.monotonic', side_effect=itertools.count()), patch.object(Frame, 'save'), patch('builtins.print'):
+            run(phone, 2)
+        reset.assert_called_once_with(phone)
+        self.assertEqual(phone.touch.call_count, 4)
 
     def test_unchanged_map_does_not_count_as_reward(self):
         before = frame(('CURRENT', .3, .4), ('MAP 4', .6, .4), ('Map Loot', .4, .5), ('10/30', .5, .6), ('PUP RAID', .5, .94))

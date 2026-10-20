@@ -128,11 +128,15 @@ def main():
                 run(phone, args.raids)
         except KeyboardInterrupt:
             print("Stopping", flush=True)
+        except (RuntimeError, OSError) as error:
+            print(f"Stopping: {error}", flush=True)
+            raise
         finally:
             signal.signal(signal.SIGTERM, signal.SIG_IGN)
             signal.signal(signal.SIGINT, signal.SIG_IGN)
             try:
-                if phone is not None and args.mode != "inspect":
+                if phone is not None and args.mode != "inspect" and clock.STATE.exists() and clock.read_state().get("dirty"):
+                    print("Restoring the real phone date before reconnecting", flush=True)
                     try:
                         clock.restore(phone)
                     except Exception as error:

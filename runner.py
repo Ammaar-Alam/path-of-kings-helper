@@ -69,16 +69,15 @@ def decide(frame: Frame) -> Action:
     if button := frame.find("CONTINUE", top=.7):
         return Action("continue", (button.x, button.y))
     if frame.find("CURRENT") and frame.find("Map Loot"):
+        position = progress(frame)
+        if position is None:
+            return Action("wait")
         chest_text = " ".join(w.value for w in frame.words if .7 < w.y < .85)
         if re.search(r"refresh\s*in", chest_text, re.I):
             return Action("reset")
-        fraction = frame.find(r"\d+/\d+", top=.5, bottom=.75)
-        if not fraction:
-            return Action("wait")
-        position = progress(frame)
-        if position is not None and position[0] >= 14 and position[1] >= position[2]:
+        if position[0] >= 14 and position[1] >= position[2]:
             return Action("stop")
-        if position is not None and (button := frame.find(r"P[UV]P\s*RAID", top=.85)):
+        if button := frame.find(r"P[UV]P\s*RAID", top=.85):
             return Action("raid", (button.x, button.y))
     if frame.find("SHOP", top=.9) and frame.find("TAVERN", top=.9) and frame.find("BOSSES", top=.9):
         return Action("tap", (.5, .975))
@@ -88,7 +87,6 @@ def decide(frame: Frame) -> Action:
 
 
 def run(phone: Phone, limit: int | None) -> None:
-    clock.offline(phone)
     phone.activate(clock.GAME)
     completed = 0
     raiding = False

@@ -53,7 +53,6 @@ def offline(phone):
 
 
 def date_page(phone):
-    root(phone)
     phone.click("Search")
     element = phone.element("Search", "XCUIElementTypeSearchField")
     phone.request("POST", f"/element/{element}/clear", {})
@@ -70,14 +69,12 @@ def shown_date(frame):
 
 
 def set_date(phone, target=None):
+    state = read_state() if STATE.exists() else {}
+    state["dirty"] = True
+    write_state(state)
     offline(phone)
     phone.request("POST", "/wda/apps/terminate", {"bundleId": GAME})
     date_page(phone)
-    if not STATE.exists():
-        write_state({"dirty": False})
-    state = read_state()
-    state["dirty"] = True
-    write_state(state)
     phone.switch("Set Time Automatically", False)
     current, label = shown_date(phone.frame())
     target = target or current + timedelta(days=1)

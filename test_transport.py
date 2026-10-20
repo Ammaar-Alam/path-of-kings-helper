@@ -44,13 +44,14 @@ class TransportTest(unittest.TestCase):
         self.assertEqual([call.args[0].method for call in request.call_args_list], ['GET', 'POST', 'GET'])
         self.assertTrue(request.call_args_list[-1].args[0].full_url.endswith('/status'))
 
-    def test_failed_restore_is_marked_as_needing_recovery(self):
+    def test_failed_date_operations_are_marked_as_needing_recovery(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(clock, 'STATE', Path(folder) / 'clock.json'):
-            clock.write_state({'dirty': False})
-            with patch('clock.offline', side_effect=RemoteDisconnected('USB unavailable')):
-                with self.assertRaises(RemoteDisconnected):
-                    clock.restore(None)
-            self.assertTrue(clock.read_state()['dirty'])
+            for operation in (clock.restore, clock.set_date):
+                clock.write_state({'dirty': False})
+                with patch('clock.offline', side_effect=RemoteDisconnected('USB unavailable')):
+                    with self.assertRaises(RemoteDisconnected):
+                        operation(None)
+                self.assertTrue(clock.read_state()['dirty'])
 
     def test_lost_discard_response_skips_followup_touch(self):
         def frame(*labels):
