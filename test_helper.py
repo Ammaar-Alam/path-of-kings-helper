@@ -1,0 +1,127 @@
+import unittest
+import fcntl
+import itertools
+import tempfile
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import clock
+import launch
+from helper import Frame, Text
+from phone import Phone
+from runner import decide, run
+
+
+def frame(*labels):
+    return Frame(None, [Text(value, x, y) for value, x, y in labels])
+
+
+class HelperTest(unittest.TestCase):
+    def test_observed_raid_flow_and_animation(self):
+        self.assertEqual(decide(frame(('PICK YOUR TEAM POWERUP', .5, .4), ('Health', .25, .7), ('Damage', .75, .7), ('SWIPE to decide', .5, .92))).kind, 'left')
+        self.assertEqual(decide(frame(('SPARE or KILL?', .5, .2), ('Spare', .25, .7))).kind, 'spare')
+        self.assertEqual(decide(frame(('TROPHY', .2, .4), ('CONTINUE', .25, .9))).kind, 'continue')
+        self.assertEqual(decide(frame(('Fire League', .25, .1), ('Ends in: 23h 21m', .7, .1))).kind, 'wait')
+        ready = [('CURRENT', .3, .4), ('MAP 4', .6, .4), ('Map Loot', .4, .5), ('10/30', .5, .6), ('PUP RAID', .5, .94), ('Complete Map 14', .8, .98)]
+        self.assertEqual(decide(frame(*ready)).kind, 'raid')
+        self.assertEqual(decide(frame(*ready, ('Refresh in 02h 10m', .5, .8))).kind, 'reset')
+        self.assertEqual(decide(frame(('Raiding', .5, .1), ('10/30', .5, .6))).kind, 'wait')
+
+    def test_powerup_does_not_depend_on_stat_name_recognition(self):
+        title = ('PICK YOUR TEAM POWERUP', .5, .43)
+        self.assertEqual(decide(frame(title)).kind, 'wait')
+        ready = frame(title, ('SWIPE to decide', .5, .92))
+        self.assertEqual(decide(ready).kind, 'left')
+        ready.words.append(Text('$2.99', .75, .8))
+        self.assertEqual(decide(ready).kind, 'stop')
+
+    def test_paid_choice_never_becomes_a_right_swipe(self):
+        paid = [('NEW GEAR FOUND!', .5, .1), ('Discard', .2, .65), ('Equip', .8, .65), ('$1.99', .8, .7)]
+        self.assertEqual(decide(frame(*paid)).kind, 'discard')
+        self.assertEqual(decide(frame(*paid, ('Apple Pay', .5, .3))).kind, 'stop')
+        self.assertEqual(decide(frame(*paid, ('$1.99', .2, .7))).kind, 'stop')
+        self.assertEqual(decide(frame(('SWIPE to decide', .5, .9), ('$14.99', .8, .7))).kind, 'stop')
+        self.assertEqual(decide(frame(('SWIPE to decide', .5, .9))).kind, 'stop')
+        self.assertEqual(decide(frame(('PICK YOUR TEAM POWERUP', .5, .4), ('Health', .25, .7), ('Damage', .75, .7), ('$2.99', .75, .8))).kind, 'stop')
+
+    def test_usb_drag_preserves_horizontal_coordinates(self):
+        phone = Phone.__new__(Phone)
+        calls = []
+        def request(method, path, data=None):
+            calls.append((method, path, data))
+            return {'value': {'width': 430, 'height': 932}}
+        phone.request = request
+        phone.touch((.5, .65), (.14, .65))
+        data = calls[-1][2]
+        self.assertEqual(data['fromY'], data['toY'])
+        self.assertLess(data['toX'], data['fromX'])
+        self.assertEqual(data['fromX'], 215)
+        with self.assertRaises(ValueError):
+            phone.touch((1.1, .5))
+
+    def test_progress_is_verified_after_league_animation(self):
+        before = frame(('CURRENT', .3, .4), ('MAP 4', .6, .4), ('Map Loot', .4, .5), ('10/30', .5, .6), ('PUP RAID', .5, .94))
+        after = frame(('CURRENT', .3, .4), ('MAP 4', .6, .4), ('Map Loot', .4, .5), ('15/30', .5, .6), ('PUP RAID', .5, .94))
+        reward = frame(('TROPHY', .2, .4), ('CONTINUE', .25, .9))
+        phone = Mock()
+        views = iter([before, reward, frame(('Fire League', .5, .1)), after])
+        phone.frame.side_effect = lambda: next(views, after)
+        with patch('runner.clock.offline'), patch('runner.time.sleep'), patch.object(Frame, 'save') as save, patch('builtins.print'):
+            run(phone, 1)
+        self.assertEqual(phone.touch.call_count, 2)
+        save.assert_any_call('verified-progress')
+
+    def test_unchanged_map_does_not_count_as_reward(self):
+        before = frame(('CURRENT', .3, .4), ('MAP 4', .6, .4), ('Map Loot', .4, .5), ('10/30', .5, .6), ('PUP RAID', .5, .94))
+        reward = frame(('TROPHY', .2, .4), ('CONTINUE', .25, .9))
+        phone = Mock()
+        views = iter([before, reward])
+        phone.frame.side_effect = lambda: next(views, before)
+        with patch('runner.clock.offline'), patch('runner.time.sleep'), patch('runner.time.monotonic', side_effect=itertools.count()), patch.object(Frame, 'save'), patch('builtins.print'):
+            with self.assertRaisesRegex(RuntimeError, 'did not advance'):
+                run(phone, 1)
+        self.assertEqual(phone.touch.call_count, 2)
+
+    def test_initial_invite_gets_map_baseline_before_raiding(self):
+        invite = frame(('A rival player stole their castle.', .5, .2), ('Run', .25, .7))
+        before = frame(('CURRENT', .3, .4), ('MAP 5', .6, .4), ('Map Loot', .4, .5), ('0/40', .5, .6), ('PUP RAID', .5, .94))
+        after = frame(('CURRENT', .3, .4), ('MAP 5', .6, .4), ('Map Loot', .4, .5), ('5/40', .5, .6), ('PUP RAID', .5, .94))
+        phone = Mock()
+        views = iter([invite, before, frame(('TROPHY', .2, .4), ('CONTINUE', .25, .9)), after])
+        phone.frame.side_effect = lambda: next(views, after)
+        with patch('runner.clock.offline'), patch('runner.time.sleep'), patch.object(Frame, 'save'), patch('builtins.print'):
+            run(phone, 1)
+        self.assertEqual(phone.touch.call_args_list[0].args, ((.5, .65), (.14, .65)))
+        self.assertEqual(phone.touch.call_count, 3)
+
+    def test_ignored_actions_are_bounded(self):
+        phone = Mock()
+        phone.frame.return_value = frame(('CURRENT', .3, .4), ('MAP 4', .6, .4), ('Map Loot', .4, .5), ('10/30', .5, .6), ('PUP RAID', .5, .94))
+        with patch('runner.clock.offline'), patch('runner.time.sleep'), patch.object(Frame, 'save'), patch('builtins.print'):
+            with self.assertRaisesRegex(RuntimeError, 'did not change'):
+                run(phone, None)
+        self.assertEqual(phone.touch.call_count, 5)
+
+    def test_interrupted_journal_requires_recovery(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(clock, 'STATE', Path(folder) / 'clock.json'):
+            clock.write_state({'dirty': True})
+            self.assertTrue(clock.read_state()['dirty'])
+            clock.STATE.write_text('{')
+            self.assertTrue(clock.read_state()['dirty'])
+            clock.write_state({'dirty': False})
+            self.assertFalse(clock.read_state()['dirty'])
+
+    def test_second_launch_fails_before_starting_transport(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / '.usb').mkdir()
+            with (root / '.usb/run.lock').open('w') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with patch.object(launch, 'ROOT', root), patch('launch.os.chdir'), patch('sys.argv', ['kings-helper', 'inspect']), patch('launch.subprocess.Popen') as spawn, patch('sys.stderr'):
+                    with self.assertRaises(SystemExit):
+                        launch.main()
+                    spawn.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()
