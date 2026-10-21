@@ -41,6 +41,10 @@ def decide(frame: Frame) -> Action:
         return Action("stop")
     if "enjoy playing offline" in text and (ok := frame.find("OK")):
         return Action("tap", (ok.x, ok.y))
+    if frame.find("HERO SUMMON", top=.1, bottom=.3):
+        if (cancel := frame.find("CANCEL", top=.85, bottom=.96)) and .35 < cancel.x < .65:
+            return Action("tap", (cancel.x, cancel.y))
+        return Action("wait")
     price = r"[$€£]\s*\d+[.,]\d{2}(?![\w.])"
     if frame.find("NEW GEAR FOUND!") and (discard := frame.find("Discard", top=.5)) and discard.x < .4:
         if any(w.x < .45 and w.y > .5 and re.search(price, w.value) for w in frame.words):
@@ -48,6 +52,10 @@ def decide(frame: Frame) -> Action:
         return Action("discard")
     if re.search(price, text, re.I):
         return Action("stop")
+    if frame.find("GOLD BLESSING", top=.1, bottom=.3):
+        if (skip := frame.find("SKIP", top=.65, bottom=.85)) and skip.x < .4 and frame.find("SWIPE to decide", top=.85):
+            return Action("left")
+        return Action("wait")
     if (button := frame.find("COLLECT", top=.75, bottom=.95)) and re.search(r"\bYOUR\s+REWARD\b", text, re.I):
         return Action("tap", (button.x, button.y))
     if frame.find("Tap to select", top=.85):
@@ -79,10 +87,10 @@ def decide(frame: Frame) -> Action:
             return Action("stop")
         if button := frame.find(r"P[UV]P\s*RAID", top=.85):
             return Action("raid", (button.x, button.y))
-    if frame.find("SHOP", top=.9) and frame.find("TAVERN", top=.9) and frame.find("BOSSES", top=.9):
-        return Action("tap", (.5, .975))
     if frame.find("SWIPE to decide"):
         return Action("stop")
+    if frame.find("SHOP", top=.9) and frame.find("TAVERN", top=.9) and frame.find("BOSSES", top=.9):
+        return Action("tap", (.5, .975))
     return Action("wait")
 
 

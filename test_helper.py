@@ -61,6 +61,20 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(decide(frame(('SWIPE to decide', .5, .9))).kind, 'stop')
         self.assertEqual(decide(frame(('PICK YOUR TEAM POWERUP', .5, .4), ('Health', .25, .7), ('Damage', .75, .7), ('$2.99', .75, .8))).kind, 'stop')
 
+    def test_hero_summon_cancels_without_selecting_a_purchase(self):
+        offer = [('HERO SUMMON', .495, .157), ('$4.99', .278, .754), ('$9.99', .7, .752), ('CANCEL', .497, .926)]
+        self.assertEqual(decide(frame(*offer)).point, (.497, .926))
+        self.assertEqual(decide(frame(*offer, ('Apple Pay', .5, .3))).kind, 'stop')
+        self.assertEqual(decide(frame(('CANCEL', .5, .926), ('$4.99', .3, .75))).kind, 'stop')
+        self.assertEqual(decide(frame(*offer[:-1])).kind, 'wait')
+
+    def test_gold_blessing_skips_before_background_navigation(self):
+        navigation = [('SHOP', .28, .977), ('TAVERN', .096, .979), ('BOSSES', .72, .98)]
+        popup = [('GOLD BLESSING', .495, .157), ('SKIP', .281, .776), ('COLLECT', .715, .775), ('SWIPE to decide', .5, .922)]
+        self.assertEqual(decide(frame(*navigation, *popup)).kind, 'left')
+        self.assertEqual(decide(frame(*navigation, popup[0])).kind, 'wait')
+        self.assertEqual(decide(frame(*navigation, popup[-1])).kind, 'stop')
+
     def test_usb_drag_preserves_horizontal_coordinates(self):
         phone = Phone.__new__(Phone)
         calls = []
