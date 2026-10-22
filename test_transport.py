@@ -3,6 +3,7 @@ import json
 import socket
 import tempfile
 import unittest
+from datetime import date
 from http.client import RemoteDisconnected
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -95,6 +96,34 @@ class TransportTest(unittest.TestCase):
             with self.assertRaises(RemoteDisconnected):
                 phone.request('POST', '/wda/tap', {'x': 100, 'y': 100})
             self.assertEqual(request.call_count, 1)
+
+    def test_dead_runner_fails_without_waiting_for_socket_retries(self):
+        phone = Phone.__new__(Phone)
+        phone.session = 'test-session'
+        phone.check_connection = Mock(side_effect=RuntimeError('automation runner exited'))
+        with patch('phone.urlopen') as request, patch('phone.time.sleep') as sleep:
+            with self.assertRaisesRegex(RuntimeError, 'automation runner exited'):
+                phone.request('GET', '/screenshot')
+            request.assert_not_called()
+            sleep.assert_not_called()
+
+    def test_day_advance_reads_the_phone_instead_of_the_saved_date(self):
+        phone = Mock()
+        phone.frame.side_effect = [Frame(None, [Text('Oct 24, 2026', .5, .5)]), Frame(None, [Text('Oct 25, 2026', .5, .5)])]
+        phone.value.return_value = 'October 2026'
+        phone.nodes.return_value = []
+        with tempfile.TemporaryDirectory() as folder, patch.object(clock, 'STATE', Path(folder) / 'clock.json'), patch('clock.offline'), patch('clock.date_page'), patch('builtins.print'):
+            clock.write_state({'dirty': True, 'current_date': '2026-10-21'})
+            self.assertEqual(clock.set_date(phone), date(2026, 10, 25))
+        phone.click.assert_any_call('Sunday, October 25')
+
+    def test_restore_does_not_toggle_a_clock_already_on_the_real_date(self):
+        phone = Mock()
+        phone.frame.return_value = Frame(None, [Text(date.today().strftime('%b %d, %Y'), .5, .5)])
+        with tempfile.TemporaryDirectory() as folder, patch.object(clock, 'STATE', Path(folder) / 'clock.json'), patch('clock.offline'), patch('clock.date_page'), patch('clock.root'):
+            clock.restore(phone)
+            self.assertFalse(clock.read_state()['dirty'])
+        phone.switch.assert_called_once_with('com.apple.settings.airplaneMode', False)
 
     def test_stop_reports_unfinished_clock_recovery(self):
         with tempfile.TemporaryDirectory() as folder:

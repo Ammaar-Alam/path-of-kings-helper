@@ -72,7 +72,7 @@ def shown_date(frame):
     return datetime.strptime(found.value, "%b %d, %Y").date(), found
 
 
-def set_date(phone, target=None):
+def set_date(phone):
     state = read_state() if STATE.exists() else {}
     state["dirty"] = True
     write_state(state)
@@ -81,19 +81,19 @@ def set_date(phone, target=None):
     date_page(phone)
     phone.switch("Set Time Automatically", False)
     current, label = shown_date(phone.frame())
-    target = target or current + timedelta(days=1)
-    if current != target:
-        phone.touch((label.x, label.y))
-        month = datetime.strptime(phone.value("Month"), "%B %Y").date()
-        delta = (target.year - month.year) * 12 + target.month - month.month
-        for _ in range(abs(delta)):
-            phone.click("DatePicker.NextMonth" if delta > 0 else "DatePicker.PreviousMonth")
-        label = target.strftime("%A, %B ") + str(target.day)
-        names = {n.get("name") for n in phone.nodes()}
-        if "Today, " + label in names:
-            label = "Today, " + label
-        phone.click(label)
-        phone.click("PopoverDismissRegion")
+    target = current + timedelta(days=1)
+    print(f"Phone date is {current}; advancing to {target}", flush=True)
+    phone.touch((label.x, label.y))
+    month = datetime.strptime(phone.value("Month"), "%B %Y").date()
+    delta = (target.year - month.year) * 12 + target.month - month.month
+    for _ in range(abs(delta)):
+        phone.click("DatePicker.NextMonth" if delta > 0 else "DatePicker.PreviousMonth")
+    label = target.strftime("%A, %B ") + str(target.day)
+    names = {n.get("name") for n in phone.nodes()}
+    if "Today, " + label in names:
+        label = "Today, " + label
+    phone.click(label)
+    phone.click("PopoverDismissRegion")
     actual, _ = shown_date(phone.frame())
     if actual != target:
         raise RuntimeError(f"Phone date is {actual}, expected {target}")
@@ -109,9 +109,11 @@ def restore(phone):
     offline(phone)
     phone.request("POST", "/wda/apps/terminate", {"bundleId": GAME})
     date_page(phone)
-    phone.switch("Set Time Automatically", True)
-    phone.switch("Set Time Automatically", False)
     actual, _ = shown_date(phone.frame())
+    if actual != date.today():
+        phone.switch("Set Time Automatically", True)
+        phone.switch("Set Time Automatically", False)
+        actual, _ = shown_date(phone.frame())
     if actual != date.today():
         raise RuntimeError("Automatic-time reset did not restore the actual date; phone remains offline")
     state["dirty"] = False

@@ -77,6 +77,7 @@ def main():
         config = json.loads((ROOT / ".usb" / "config.json").read_text())
         children = []
         phone = None
+        restore_on_exit = False
 
         def spawn(command, log):
             with (ROOT / ".usb" / log).open("w") as output:
@@ -95,16 +96,24 @@ def main():
                 build = spawn(["xcodebuild", "build-for-testing", *common, "DEVELOPMENT_TEAM=" + config["team"], "CODE_SIGN_STYLE=Automatic", "-allowProvisioningUpdates", "-allowProvisioningDeviceRegistration"], "build.log")
                 if build.wait() != 0:
                     raise RuntimeError("Runner build failed; inspect .usb/build.log")
-            transport_start = len(children)
-            spawn(["xcodebuild", "test-without-building", *common, "-only-testing:WebDriverAgentRunner/UITestingUITests/testRunner"], "runner.log")
-            spawn(["node", "usb.cjs", config["udid"]], "bridge.log")
+            runner = spawn(["xcodebuild", "test-without-building", *common, "-only-testing:WebDriverAgentRunner/UITestingUITests/testRunner"], "runner.log")
+            bridge = spawn(["node", "usb.cjs", config["udid"]], "bridge.log")
+
+            def check_transport():
+                if bridge.poll() is not None:
+                    raise RuntimeError("USB bridge exited; inspect .usb/bridge.log")
+                if runner.poll() is not None:
+                    log = (ROOT / ".usb" / "runner.log").read_text(errors="replace")
+                    failure = log.rsplit("Testing failed:", 1)[-1]
+                    if "Developer App Certificate is not trusted" in failure:
+                        raise RuntimeError("iOS rejected the runner certificate. Verify the phone has the real date before reconnecting Wi-Fi, then unlock it and retry ./run.sh online for certificate validation")
+                    if "connection was invalidated" in failure:
+                        raise RuntimeError("Xcode lost its connection to the iPhone automation runner; inspect .usb/runner.log")
+                    raise RuntimeError("iPhone automation runner exited; inspect .usb/runner.log")
+
             deadline = time.monotonic() + 60
             while True:
-                if any(p.poll() is not None for p in children[transport_start:]):
-                    log = (ROOT / ".usb" / "runner.log").read_text(errors="replace")
-                    if "Developer App Certificate is not trusted" in log:
-                        raise RuntimeError("iOS rejected the runner certificate. Verify the phone has the real date before reconnecting Wi-Fi, then unlock it and retry ./run.sh online for certificate validation")
-                    raise RuntimeError("USB transport exited; inspect .usb/runner.log and .usb/bridge.log")
+                check_transport()
                 try:
                     with urlopen("http://127.0.0.1:8100/status", timeout=2) as response:
                         if json.load(response)["value"].get("ready"):
@@ -114,42 +123,50 @@ def main():
                 if time.monotonic() >= deadline:
                     raise RuntimeError("USB runner did not become ready")
                 time.sleep(.5)
-            phone = Phone()
+            phone = Phone(check_transport)
             if args.mode == "inspect":
                 frame = phone.frame()
                 frame.save("inspect")
                 print("\n".join(f"{w.x:.3f} {w.y:.3f} {w.value}" for w in frame.words))
             elif args.mode == "restore":
                 clock.write_state({"dirty": True})
+                restore_on_exit = True
             else:
-                if clock.STATE.exists() and clock.read_state().get("dirty"):
-                    print("Recovering the phone clock from an interrupted run", flush=True)
-                    clock.restore(phone)
                 run(phone, args.raids)
+                restore_on_exit = True
         except KeyboardInterrupt:
             print("Stopping", flush=True)
+            restore_on_exit = args.mode != "inspect"
         except (RuntimeError, OSError) as error:
             print(f"Stopping: {error}", flush=True)
+            if clock.STATE.exists() and clock.read_state().get("dirty"):
+                print("Phone settings left in place; resume with ./run.sh or use ./run.sh restore before going online", flush=True)
             raise
         finally:
-            signal.signal(signal.SIGTERM, signal.SIG_IGN)
-            signal.signal(signal.SIGINT, signal.SIG_IGN)
             try:
-                if phone is not None and args.mode != "inspect" and clock.STATE.exists() and clock.read_state().get("dirty"):
-                    print("Restoring the real phone date before reconnecting", flush=True)
+                if phone is not None and restore_on_exit and clock.STATE.exists() and clock.read_state().get("dirty"):
+                    print("Restoring the real phone date before reconnecting; press Ctrl-C again to cancel cleanup", flush=True)
                     try:
                         clock.restore(phone)
+                    except KeyboardInterrupt:
+                        print("Clock cleanup cancelled; use ./run.sh restore before going online", flush=True)
+                        raise SystemExit(130)
                     except Exception as error:
                         raise RuntimeError("Phone clock restoration failed. Keep the phone offline, reconnect USB, and run ./run.sh restore before reconnecting multiplayer") from error
                     print("Phone date restored; Airplane Mode off", flush=True)
             finally:
+                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                signal.signal(signal.SIGINT, signal.SIG_IGN)
                 for process in reversed(children):
                     if process.poll() is None:
-                        os.killpg(process.pid, signal.SIGTERM)
                         try:
-                            process.wait(timeout=5)
-                        except subprocess.TimeoutExpired:
-                            os.killpg(process.pid, signal.SIGKILL)
+                            os.killpg(process.pid, signal.SIGTERM)
+                            try:
+                                process.wait(timeout=1)
+                            except subprocess.TimeoutExpired:
+                                os.killpg(process.pid, signal.SIGKILL)
+                                process.wait()
+                        except ProcessLookupError:
                             process.wait()
 
 

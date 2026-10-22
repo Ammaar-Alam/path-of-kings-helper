@@ -28,17 +28,17 @@ In another terminal:
 ./run.sh stop
 ```
 
-Ctrl-C also stops a foreground run. If a date reset was attempted, cleanup closes the game, toggles automatic time on and off, verifies the real date, and then turns Airplane Mode off. The USB transport remains active until cleanup finishes. Runs that never changed the clock stop without opening Settings.
+Ctrl-C stops a foreground run. If a date reset was attempted, cleanup reads the phone's current date, corrects it if needed, and then turns Airplane Mode off. Press Ctrl-C again to cancel that cleanup and exit promptly. Runs that never changed the clock stop without opening Settings.
 
 When clock restoration is needed, wait for `Phone date restored; Airplane Mode off` in the running terminal, or `Stopped; phone date is restored` from the stop command, before disconnecting USB. Do not close the running Terminal window to stop the helper.
 
-If the cable disconnects or the process is forcibly killed, keep the phone offline, reconnect the cable, and restore it with:
+If the runner fails or cleanup is cancelled, the helper leaves the phone's settings in place. Run `./run.sh` again to resume from the current game state. Before reconnecting multiplayer, restore the real date with:
 
 ```bash
 ./run.sh restore
 ```
 
-The clock journal is saved atomically. An interrupted run is recovered before the next run starts. Never reconnect multiplayer with a future phone date.
+Startup does not reset the clock based on a saved recovery flag. Every day advance reads the date currently displayed on the phone and adds one day. Never reconnect multiplayer with a future phone date.
 
 ## Inspect and validate
 

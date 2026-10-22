@@ -11,8 +11,9 @@ from helper import recognize
 
 
 class Phone:
-    def __init__(self):
+    def __init__(self, check_connection=None):
         self.session = None
+        self.check_connection = check_connection
         result = self.request("GET", "/status")
         if not result.get("sessionId"):
             result = self.request("POST", "/session", {"capabilities": {"alwaysMatch": {"shouldWaitForQuiescence": False, "shouldTerminateApp": False}}})
@@ -28,17 +29,19 @@ class Phone:
         deadline = time.monotonic() + 60
         waiting = False
         while True:
+            if getattr(self, "check_connection", None):
+                self.check_connection()
             try:
                 with urlopen(request, timeout=5 if retryable else 30) as response:
                     result = json.load(response)
                 break
             except HTTPError:
                 raise
-            except OSError:
+            except OSError as error:
                 if not retryable or time.monotonic() >= deadline:
                     raise
                 if not waiting:
-                    print("USB connection interrupted; waiting up to 60 seconds for reconnection", flush=True)
+                    print(f"Phone runner not responding ({error}); waiting up to 60 seconds for reconnection", flush=True)
                     waiting = True
                 time.sleep(.5)
         value = result.get("value")
