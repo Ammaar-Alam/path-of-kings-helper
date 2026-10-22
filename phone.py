@@ -79,7 +79,9 @@ class Phone:
         expected = str(int(on))
         if self.request("GET", path + "/attribute/value")["value"] != expected:
             rect = self.request("GET", path + "/rect")["value"]
-            self.request("POST", "/wda/tap", {"x": rect["x"] + rect["width"] - 30, "y": rect["y"] + rect["height"] / 2})
+            size = self.window()
+            # airplane mode resets the link mid-response so the value check below decides
+            self.touch(((rect["x"] + rect["width"] - 30) / size["width"], (rect["y"] + rect["height"] / 2) / size["height"]))
             time.sleep(.5)
         if self.request("GET", path + "/attribute/value")["value"] != expected:
             raise RuntimeError(f"Could not set {name} to {expected}")
@@ -97,10 +99,16 @@ class Phone:
             raise RuntimeError("Invalid screenshot received over USB")
         return recognize(image)
 
+    def window(self):
+        # portrait only, so the size never changes during a run
+        if not getattr(self, "size", None):
+            self.size = self.request("GET", "/window/size")["value"]
+        return self.size
+
     def touch(self, start, end=None):
         if any(not 0 <= n <= 1 for n in (*start, *(end or start))):
             raise ValueError("Touch coordinates must be on the phone screen")
-        size = self.request("GET", "/window/size")["value"]
+        size = self.window()
         x, y = start[0] * size["width"], start[1] * size["height"]
         try:
             if end is None:

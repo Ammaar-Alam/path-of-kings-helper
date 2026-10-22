@@ -16,7 +16,7 @@ from urllib.request import urlopen
 
 import clock
 from phone import Phone
-from runner import run
+from runner import climb, run
 
 ROOT = Path(__file__).parent
 
@@ -33,13 +33,19 @@ def check_port(port=8100):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Offline Path of Kings raids over USB")
-    parser.add_argument("mode", choices=("run", "inspect", "restore", "stop"), nargs="?", default="run")
+    parser = argparse.ArgumentParser(description="Path of Kings raids and ranked climbs over USB")
+    parser.add_argument("mode", choices=("run", "ranked", "inspect", "restore", "stop", "ui"), nargs="?", default="run")
     parser.add_argument("--raids", type=int, help="Stop after this many verified chest rewards")
     args = parser.parse_args()
     if args.raids is not None and args.raids < 1:
         parser.error("--raids must be positive")
     os.chdir(ROOT)
+    if args.mode == "ui":
+        # the window starts each run as its own helper process, which takes the lock
+        from panel import Panel
+
+        Panel().run()
+        return
     with (ROOT / ".usb" / "run.lock").open("a+") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -70,6 +76,9 @@ def main():
         lock.truncate()
         lock.write(str(os.getpid()))
         lock.flush()
+        if args.mode in ("run", "ranked") and clock.STATE.exists():
+            # a manual start means the phone clock was already set right, only this run's date changes need undoing
+            clock.write_state({**clock.read_state(), "dirty": False})
         check_port()
         node = Path("/opt/homebrew/opt/node@22/bin")
         if node.exists():
@@ -131,6 +140,9 @@ def main():
             elif args.mode == "restore":
                 clock.write_state({"dirty": True})
                 restore_on_exit = True
+            elif args.mode == "ranked":
+                climb(phone)
+                restore_on_exit = True
             else:
                 run(phone, args.raids)
                 restore_on_exit = True
@@ -139,8 +151,10 @@ def main():
             restore_on_exit = args.mode != "inspect"
         except (RuntimeError, OSError) as error:
             print(f"Stopping: {error}", flush=True)
-            if clock.STATE.exists() and clock.read_state().get("dirty"):
-                print("Phone settings left in place; resume with ./run.sh or use ./run.sh restore before going online", flush=True)
+            # iOS will not relaunch the runner offline with a future date, so a phone left there blocks the next run
+            restore_on_exit = args.mode != "inspect" and phone is not None and all(c.poll() is None for c in children)
+            if not restore_on_exit and clock.STATE.exists() and clock.read_state().get("dirty"):
+                print("Phone settings left in place; restore the real date before going online", flush=True)
             raise
         finally:
             try:

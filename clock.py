@@ -28,6 +28,8 @@ def read_state():
 
 
 def root(phone):
+    # a cold start opens at home instead of the search page or popover the last reset left behind
+    phone.request("POST", "/wda/apps/terminate", {"bundleId": "com.apple.Preferences"})
     phone.activate("com.apple.Preferences")
     for _ in range(8):
         nodes = phone.nodes()

@@ -5,3 +5,5 @@ captures/
 .agents/
 .usb/
 .DS_Store
+.impeccable.md
+dist/

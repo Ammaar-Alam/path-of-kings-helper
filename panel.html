@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&family=Pixelify+Sans:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: oklch(0.2 0.025 45);
+    --wood: oklch(0.31 0.05 48);
+    --wood-light: oklch(0.42 0.07 52);
+    --outline: oklch(0.15 0.025 40);
+    --parchment: oklch(0.9 0.05 82);
+    --parchment-dim: oklch(0.8 0.06 78);
+    --ink: oklch(0.32 0.06 45);
+    --ink-soft: oklch(0.5 0.06 55);
+    --text: oklch(0.96 0.02 85);
+    --muted: oklch(0.76 0.04 70);
+    --ribbon: oklch(0.57 0.2 25);
+    --ribbon-dark: oklch(0.4 0.15 22);
+    --gold: oklch(0.84 0.15 85);
+    --gold-dark: oklch(0.62 0.13 70);
+    --leaf: oklch(0.73 0.19 140);
+    --leaf-dark: oklch(0.48 0.14 143);
+
+    --pixel: "Pixelify Sans", "Silom", ui-monospace, monospace;
+    --body: "Baloo 2", ui-rounded, "Avenir Next", sans-serif;
+
+    --space-xs: 4px;
+    --space-sm: 8px;
+    --space-md: 12px;
+    --space-lg: 16px;
+    --space-xl: 24px;
+    --space-2xl: 32px;
+
+    --outlined: 2px 0 var(--outline), -2px 0 var(--outline), 0 2px var(--outline), 0 -2px var(--outline),
+      2px 2px var(--outline), -2px 2px var(--outline), 2px -2px var(--outline), -2px -2px var(--outline), 0 4px var(--outline);
+    --notch: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  * { box-sizing: border-box; margin: 0; }
+
+  html, body {
+    height: 100%;
+    color: var(--text);
+    font: 500 15px/1.45 var(--body);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    cursor: default;
+    overflow: hidden;
+  }
+
+  /* planks, the same wood the game's panels are cut from */
+  body {
+    background:
+      repeating-linear-gradient(180deg, transparent 0 46px, oklch(0.17 0.022 42) 46px 48px),
+      var(--night);
+  }
+
+  .panel {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-lg) var(--space-lg) var(--space-lg);
+  }
+
+  /* title ribbon with the crown resting on it */
+  .crest { position: relative; display: grid; justify-items: center; padding-top: 26px; }
+  .crown { position: absolute; top: 0; width: 58px; height: 40px; z-index: 2; }
+  .ribbon {
+    position: relative;
+    width: calc(100% - 28px);
+    padding: var(--space-sm) 0 10px;
+    background: var(--ribbon);
+    box-shadow: inset 0 3px oklch(0.66 0.19 28), inset 0 -5px var(--ribbon-dark), 0 0 0 3px var(--outline);
+    text-align: center;
+  }
+  .ribbon::before, .ribbon::after {
+    content: "";
+    position: absolute;
+    top: 10px;
+    width: 26px;
+    height: 100%;
+    background: var(--ribbon-dark);
+    z-index: -1;
+    box-shadow: 0 0 0 3px var(--outline);
+  }
+  .ribbon::before { left: -20px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 10px 50%); }
+  .ribbon::after { right: -20px; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%); }
+  .ribbon h1 {
+    font: 700 24px/1 var(--pixel);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-shadow: var(--outlined);
+  }
+
+  /* mode choice */
+  .modes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-xs);
+    margin-top: var(--space-xl);
+    padding: var(--space-xs);
+    background: var(--outline);
+    clip-path: var(--notch);
+  }
+  .mode {
+    height: 36px;
+    border: 0;
+    background: var(--wood);
+    color: var(--muted);
+    font: 700 16px/1 var(--pixel);
+    cursor: pointer;
+    box-shadow: inset 0 2px var(--wood-light);
+    transition: background 160ms var(--ease), color 160ms var(--ease);
+  }
+  .mode[aria-pressed="true"] { background: var(--parchment); color: var(--ink); box-shadow: inset 0 -3px var(--parchment-dim); }
+  .mode:not([aria-pressed="true"]):hover:not(:disabled) { color: var(--text); }
+  .mode:disabled { cursor: default; }
+  .mode:disabled:not([aria-pressed="true"]) { opacity: 0.45; }
+
+  /* the headline is what the helper is doing right now */
+  .now { margin-top: var(--space-2xl); min-height: 98px; }
+  .step {
+    font: 700 32px/1.05 var(--pixel);
+    text-shadow: var(--outlined);
+  }
+  .step.win { color: var(--gold); }
+  .sub {
+    margin-top: var(--space-sm);
+    min-height: 22px;
+    color: var(--muted);
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sub b { color: var(--gold); font-weight: 700; }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin-top: var(--space-lg);
+    padding: var(--space-md) var(--space-md) 10px;
+    background: var(--parchment);
+    color: var(--ink);
+    clip-path: var(--notch);
+    box-shadow: inset 0 -4px var(--parchment-dim);
+  }
+  .stat + .stat { padding-left: var(--space-md); box-shadow: inset 2px 0 oklch(0.82 0.05 78); }
+  .stat span { display: block; font-size: 13px; line-height: 1.2; color: var(--ink-soft); }
+  .stat strong {
+    display: block;
+    font: 700 20px/1.3 var(--pixel);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .problem {
+    margin-top: var(--space-lg);
+    padding: var(--space-md);
+    background: oklch(0.88 0.06 30);
+    color: oklch(0.36 0.13 25);
+    font-weight: 700;
+    line-height: 1.35;
+    clip-path: var(--notch);
+  }
+
+  /* phone and its running commentary side by side */
+  .feed { flex: 1; display: flex; gap: var(--space-md); margin-top: var(--space-xl); min-height: 0; }
+  .screen {
+    flex: none;
+    height: 100%;
+    max-height: 250px;
+    aspect-ratio: 1290 / 2796;
+    padding: 4px;
+    background: var(--wood-light);
+    border-radius: 14px;
+    box-shadow: 0 0 0 3px var(--outline), inset 0 -3px var(--wood);
+    overflow: hidden;
+  }
+  .screen img, .screen .blank { width: 100%; height: 100%; border-radius: 10px; display: block; object-fit: cover; }
+  .screen .blank { background: var(--outline); }
+  .log {
+    flex: 1;
+    overflow: hidden;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .log p:last-child { color: var(--text); }
+  .log:empty::before { content: "Nothing yet"; color: oklch(0.55 0.04 60); }
+
+  /* chunky button with the lip the game's buttons sit on */
+  .go {
+    margin-top: var(--space-lg);
+    height: 60px;
+    border: 0;
+    background: var(--leaf);
+    color: var(--text);
+    font: 700 26px/1 var(--pixel);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    text-shadow: var(--outlined);
+    cursor: pointer;
+    clip-path: var(--notch);
+    box-shadow: inset 0 4px oklch(0.83 0.16 138), inset 0 -8px var(--leaf-dark), inset 0 0 0 3px var(--outline);
+    transition: transform 90ms var(--ease), box-shadow 90ms var(--ease), background 160ms var(--ease);
+  }
+  .go.stop { background: var(--ribbon); box-shadow: inset 0 4px oklch(0.66 0.19 28), inset 0 -8px var(--ribbon-dark), inset 0 0 0 3px var(--outline); }
+  .go:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 4px oklch(0.83 0.16 138), inset 0 -4px var(--leaf-dark), inset 0 0 0 3px var(--outline); }
+  .go.stop:active:not(:disabled) { box-shadow: inset 0 4px oklch(0.66 0.19 28), inset 0 -4px var(--ribbon-dark), inset 0 0 0 3px var(--outline); }
+  .go:disabled { background: var(--wood-light); cursor: default; box-shadow: inset 0 -8px var(--wood), inset 0 0 0 3px var(--outline); color: var(--muted); }
+
+  .restore {
+    align-self: center;
+    margin-top: var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: 700 14px/1.2 var(--body);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: oklch(0.5 0.04 60);
+    cursor: pointer;
+  }
+  .restore:hover { color: var(--text); }
+  .restore[hidden] { display: block; visibility: hidden; }
+
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+  .fresh { animation: settle 420ms var(--ease); }
+  @keyframes settle { from { transform: translateY(6px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="panel">
+  <header class="crest">
+    <svg class="crown" viewBox="0 0 22 15" shape-rendering="crispEdges" aria-hidden="true">
+      <path d="M1 3h3v2h2v2h1V4h2V1h4v3h2v3h1V5h2V3h3v12H1z" fill="oklch(0.15 0.025 40)"/>
+      <path d="M2 4h1v2h2v2h3V5h2V2h2v3h2v3h3V6h2V4h1v10H2z" fill="oklch(0.84 0.15 85)"/>
+      <path d="M2 11h18v3H2z" fill="oklch(0.62 0.13 70)"/>
+      <path d="M10 8h2v2h-2z" fill="oklch(0.57 0.2 25)"/>
+      <path d="M3 4h1v1H3zM10 2h1v1h-1z" fill="oklch(0.95 0.08 90)"/>
+    </svg>
+    <div class="ribbon"><h1>Path of Kings</h1></div>
+  </header>
+
+  <div class="modes" role="group" aria-label="Mode">
+    <button class="mode" data-mode="raids" aria-pressed="true">Raids</button>
+    <button class="mode" data-mode="ranked" aria-pressed="false">Ranked</button>
+  </div>
+
+  <section class="now" aria-live="polite">
+    <h2 class="step" id="step">Ready</h2>
+    <p class="sub" id="sub"></p>
+  </section>
+
+  <div class="stats" id="stats"></div>
+  <p class="problem" id="problem" hidden></p>
+
+  <section class="feed">
+    <div class="screen" id="screen"><div class="blank"></div></div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <button class="go" id="go">Start</button>
+  <button class="restore" id="restore">Restore real date</button>
+</main>
+
+<script>
+  const STEPS = {
+    starting: "Connecting", stopping: "Stopping", done: "Finished",
+    raid: "Raiding", continue: "Collecting", reset: "Skipping a day", left: "Choosing", spare: "Sparing",
+    discard: "Discarding gear", invite: "Answering invite", tap: "Tapping", wait: "Watching", stop: "Needs you",
+    pick: "Picking heroes", climb: "Climbing", prestige: "Prestiging",
+  };
+  const IDLE = { raids: "Collect every chest", ranked: "Climb to #1", restore: "Back to today" };
+
+  let state = { running: false, mode: "raids", step: "", log: [] };
+  let chosen = "raids";
+  let lastStep = "";
+  let since = null;
+
+  const $ = (id) => document.getElementById(id);
+  const call = (name, ...args) => window.pywebview && window.pywebview.api[name](...args);
+  const esc = (text) => String(text).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+
+  function stat(label, value) {
+    return `<div class="stat"><span>${label}</span><strong>${value ?? "–"}</strong></div>`;
+  }
+
+  function headline() {
+    if (state.running) return STEPS[state.step] || "Working";
+    if (state.error) return "Stopped";
+    if (state.step === "done" && state.mode === "ranked" && state.rival === 1) return "Rank #1";
+    if (state.step === "done") return state.mode === "restore" ? "Date restored" : "Finished";
+    return "Ready";
+  }
+
+  function day(date) {
+    if (!date || !/^\d{4}-/.test(date)) return date;
+    return new Date(`${date}T12:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+
+  function elapsed(ms) {
+    const minutes = Math.floor(ms / 60000);
+    return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  }
+
+  function draw() {
+    const mode = state.running ? state.mode : chosen;
+    const ranked = mode === "ranked";
+    const step = headline();
+
+    document.querySelectorAll(".mode").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+      b.disabled = state.running;
+    });
+
+    const el = $("step");
+    if (step !== lastStep) {
+      el.textContent = step;
+      el.classList.remove("fresh");
+      void el.offsetWidth;
+      el.classList.add("fresh");
+      lastStep = step;
+    }
+    el.classList.toggle("win", step === "Rank #1");
+
+    since = state.running ? since ?? Date.now() : null;
+    let sub = "";
+    if (since) sub = `Running for ${elapsed(Date.now() - since)}`;
+    if (since && !ranked && state.eta) sub += `<br>Prestige in about <b>${elapsed(state.eta * 1000)}</b>`;
+    else if (!state.error && step === "Ready") sub = IDLE[chosen];
+    else if (state.rival === 1 && step === "Rank #1") sub = `<b>${state.wins} wins</b> to the top`;
+    $("sub").innerHTML = sub;
+
+    $("stats").innerHTML = ranked
+      ? stat("Wins", state.wins ?? 0) + stat("Facing", state.rival ? `#${state.rival}` : null) + stat("Last pick", state.pick)
+      : stat("Chests", state.rewards ?? 0) + stat(state.map ? `Map ${state.map[0]}` : "Map", state.map && state.map[1]) + stat("Phone date", day(state.date));
+
+    $("problem").hidden = !state.error || state.running;
+    $("problem").textContent = state.error || "";
+
+    if (state.screen) $("screen").innerHTML = `<img alt="Phone screen" src="${state.screen}">`;
+
+    // newest lines that fit whole, so the top line is never sliced
+    const log = $("log");
+    log.innerHTML = (state.log || []).map((line) => `<p>${esc(line)}</p>`).join("");
+    while (log.children.length > 1 && log.scrollHeight > log.clientHeight) log.firstElementChild.remove();
+
+    const go = $("go");
+    go.classList.toggle("stop", state.running);
+    go.textContent = state.running ? (state.step === "stopping" ? "Stopping" : "Stop") : "Start";
+    go.disabled = state.running && state.step === "stopping";
+    $("restore").hidden = state.running;
+  }
+
+  function render(next) {
+    const screen = next.screen;
+    state = { ...state, ...next };
+    if (!screen) delete state.screen;
+    draw();
+  }
+
+  document.querySelectorAll(".mode").forEach((b) => b.addEventListener("click", () => { chosen = b.dataset.mode; draw(); }));
+  $("go").addEventListener("click", () => {
+    if (state.running) { state.step = "stopping"; draw(); call("stop"); }
+    else { state = { ...state, running: true, mode: chosen, step: "starting", error: null, log: [] }; draw(); call("start", chosen); }
+  });
+  $("restore").addEventListener("click", () => {
+    state = { ...state, running: true, mode: "restore", step: "starting", error: null, log: [] };
+    draw();
+    call("start", "restore");
+  });
+  setInterval(() => since && draw(), 30000);
+  draw();
+</script>
+</body>
+</html>

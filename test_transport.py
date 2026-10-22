@@ -6,7 +6,7 @@ import unittest
 from datetime import date
 from http.client import RemoteDisconnected
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import clock
 import launch
@@ -32,6 +32,13 @@ class TransportTest(unittest.TestCase):
         clock.root(phone)
         phone.touch.assert_not_called()
         phone.switch.assert_not_called()
+
+    def test_settings_restarts_instead_of_resuming_the_last_page(self):
+        phone = Mock()
+        phone.nodes.return_value = [{'name': 'com.apple.settings.airplaneMode'}]
+        clock.root(phone)
+        self.assertEqual(phone.method_calls[:2], [call.request('POST', '/wda/apps/terminate', {'bundleId': 'com.apple.Preferences'}),
+                                                  call.activate('com.apple.Preferences')])
 
     def test_recently_closed_port_is_not_a_running_bridge(self):
         with socket.socket() as server:
@@ -61,6 +68,17 @@ class TransportTest(unittest.TestCase):
             self.assertFalse(phone.touch((.5, .7)))
         self.assertEqual([call.args[0].method for call in request.call_args_list], ['GET', 'POST', 'GET'])
         self.assertTrue(request.call_args_list[-1].args[0].full_url.endswith('/status'))
+
+    def test_lost_switch_response_verifies_instead_of_failing(self):
+        phone = Phone.__new__(Phone)
+        phone.session = 'test-session'
+        reply = lambda value: io.BytesIO(json.dumps({'value': value}).encode())
+        size = {'width': 430, 'height': 932}
+        responses = [reply({'ELEMENT': 'airplane'}), reply('0'), reply({'x': 0, 'y': 200, 'width': 430, 'height': 50}),
+                     reply(size), RemoteDisconnected('USB response lost'), reply({'ready': True}), reply('1')]
+        with patch('phone.urlopen', side_effect=responses) as request, patch('builtins.print'), patch('phone.time.sleep'):
+            phone.switch('com.apple.settings.airplaneMode', True)
+        self.assertEqual([call.args[0].method for call in request.call_args_list].count('POST'), 2)
 
     def test_failed_date_operations_are_marked_as_needing_recovery(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(clock, 'STATE', Path(folder) / 'clock.json'):

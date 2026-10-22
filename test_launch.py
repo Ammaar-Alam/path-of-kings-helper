@@ -36,19 +36,39 @@ class LaunchTest(unittest.TestCase):
             self.addCleanup(replacement.stop)
         clock.write_state({'dirty': True})
 
-    def test_resume_uses_current_game_before_any_clock_cleanup(self):
+    def test_manual_start_trusts_the_phone_clock(self):
+        launch.main()
+        self.run.assert_called_once()
+        self.restore.assert_not_called()
+
+    def test_date_changed_during_the_run_is_restored(self):
         events = []
-        self.run.side_effect = lambda *args: events.append('run')
+        def advance(*args):
+            events.append('run')
+            clock.write_state({'dirty': True})
+        self.run.side_effect = advance
         self.restore.side_effect = lambda *args: events.append('restore')
         launch.main()
         self.assertEqual(events, ['run', 'restore'])
 
     def test_runner_failure_does_not_attempt_another_clock_operation(self):
-        self.run.side_effect = RuntimeError('runner exited')
+        def exit_runner(*args):
+            self.children[0].poll.return_value = 65
+            raise RuntimeError('runner exited')
+        self.run.side_effect = exit_runner
         with self.assertRaisesRegex(RuntimeError, 'runner exited'):
             launch.main()
         self.restore.assert_not_called()
-        self.assertEqual(self.kill.call_count, 2)
+        self.assertEqual(self.kill.call_count, 1)
+
+    def test_game_failure_restores_the_date_while_the_runner_is_alive(self):
+        def fail_after_date_change(*args):
+            clock.write_state({'dirty': True})
+            raise RuntimeError('Cannot navigate to the Settings root')
+        self.run.side_effect = fail_after_date_change
+        with self.assertRaisesRegex(RuntimeError, 'Settings root'):
+            launch.main()
+        self.restore.assert_called_once()
 
     def test_interrupting_inspection_never_changes_the_clock(self):
         launch.Phone.return_value.frame.side_effect = KeyboardInterrupt
@@ -67,7 +87,10 @@ class LaunchTest(unittest.TestCase):
         self.restore.assert_not_called()
 
     def test_second_ctrl_c_interrupts_cleanup_and_stops_transport(self):
-        self.run.side_effect = KeyboardInterrupt
+        def interrupt_after_date_change(*args):
+            clock.write_state({'dirty': True})
+            raise KeyboardInterrupt
+        self.run.side_effect = interrupt_after_date_change
         def interrupt_cleanup(*args):
             self.assertNotIn((signal.SIGINT, signal.SIG_IGN), [call.args for call in self.signals.call_args_list])
             raise KeyboardInterrupt

@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "path-of-kings-helper"
 version = "0.1.0"
-description = "Offline Path of Kings raids through USB"
+description = "Path of Kings raids and ranked climbs through USB"
 requires-python = ">=3.11"
-dependencies = ["numpy>=2.0", "opencv-python>=4.10", "pyobjc-framework-Quartz>=10.0", "pyobjc-framework-Cocoa>=10.0", "pyobjc-framework-Vision>=10.0"]
+dependencies = ["numpy>=2.0", "opencv-python>=4.10", "pyobjc-framework-Quartz>=10.0", "pyobjc-framework-Cocoa>=10.0", "pyobjc-framework-Vision>=10.0", "pywebview>=5.0"]
 
 [project.scripts]
 kings-helper = "launch:main"
 
 [tool.setuptools]
-py-modules = ["helper", "phone", "clock", "runner", "launch"]
+py-modules = ["helper", "phone", "clock", "runner", "launch", "panel"]

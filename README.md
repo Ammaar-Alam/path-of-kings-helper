@@ -1,6 +1,6 @@
 # Path of Kings Helper
 
-Runs offline PvP raids on a USB-connected iPhone. The Mac reads the screen locally and sends touches through WebDriverAgent; iPhone Mirroring is not required.
+Runs offline PvP raids or the ranked climb on a USB-connected iPhone. The Mac reads the screen locally and sends touches through WebDriverAgent; iPhone Mirroring is not required.
 
 ## Run
 
@@ -20,6 +20,32 @@ It reads the chest cooldown screen instead of assuming a fixed number of raids. 
 
 Unknown choices and payment prompts stop the run. Gear offers are discarded using the free left option. Ads and purchases are not selected. Game speed is unchanged.
 
+### Ranked
+
+```bash
+./run.sh ranked
+```
+
+Opens the Rank tab and spends 30 energy to climb. At each hero pick it reads the power of the three offered heroes and takes the strongest, then lets the fight play out, collects the reward, discards gear, and continues up the ladder. It stops after beating #1. When energy drops below 30 it advances the phone date offline the same way raids do, then climbs again.
+
+### Control panel
+
+```bash
+./run.sh ui
+```
+
+Opens a window to start Raids or Ranked, stop safely, or restore the real date. It shows the current step, progress, the latest phone screen, and the helper's log. Closing the window during a run stops the helper first.
+
+The window shows how long the run has been going and, once a few chests have landed, roughly how long until prestige at the current pace.
+
+To open it from the Dock or Finder instead, build the app once from this folder:
+
+```bash
+.venv/bin/python build_app.py
+```
+
+This creates `dist/Path of Kings.app`, which opens the window from this checkout. Rebuild it if the folder moves.
+
 ## Stop
 
 In another terminal:
@@ -32,13 +58,13 @@ Ctrl-C stops a foreground run. If a date reset was attempted, cleanup reads the 
 
 When clock restoration is needed, wait for `Phone date restored; Airplane Mode off` in the running terminal, or `Stopped; phone date is restored` from the stop command, before disconnecting USB. Do not close the running Terminal window to stop the helper.
 
-If the runner fails or cleanup is cancelled, the helper leaves the phone's settings in place. Run `./run.sh` again to resume from the current game state. Before reconnecting multiplayer, restore the real date with:
+If a run fails while the phone is still connected, it restores the real date and turns Airplane Mode off before exiting, like a normal stop. If the connection itself was lost or cleanup is cancelled, the phone is left offline with a future date and iOS will not relaunch the runner until the real date is back. Turn Set Automatically on under Settings > General > Date & Time, or run:
 
 ```bash
 ./run.sh restore
 ```
 
-Startup does not reset the clock based on a saved recovery flag. Every day advance reads the date currently displayed on the phone and adds one day. Never reconnect multiplayer with a future phone date.
+A manual start assumes the phone clock is already correct. Every day advance reads the date currently displayed on the phone and adds one day. Never reconnect multiplayer with a future phone date.
 
 ## Inspect and validate
 
@@ -50,7 +76,7 @@ Startup does not reset the clock based on a saved recovery flag. Every day advan
 
 Screenshots and recognized labels are saved locally in `captures/`. Runtime logs and device configuration are under `.usb/`.
 
-The helper stops at unknown screens or completed map 14; it does not automatically prestige. Full progression through every map and clan behavior after reconnection remain unverified.
+When map 14 is complete it prestiges and continues from the first map. Unknown screens stop the helper. Clan behavior after reconnection remains unverified.
 
 ## Requirements
 
